@@ -10,8 +10,15 @@ class ListTemplates extends ListRecords
 {
     protected static string $resource = TemplateResource::class;
 
+    protected string $view = 'filament.pages.resource-list';
+
+    public function getListSubtitle(): string
+    {
+        return 'Kelola master file PDF yang sudah berisi field AcroForm untuk digunakan di Custom Template.';
+    }
+
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()];
+        return [CreateAction::make()->label('Upload Template PDF')];
     }
 }

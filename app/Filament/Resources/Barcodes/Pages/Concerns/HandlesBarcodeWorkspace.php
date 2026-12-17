@@ -2,10 +2,10 @@
 
 namespace App\Filament\Resources\Barcodes\Pages\Concerns;
 
+use App\Filament\Concerns\HasFilamentNotifications;
 use App\Filament\Resources\Barcodes\BarcodeResource;
 use App\Models\Barcode;
 use App\Services\CustomTemplateService;
-use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -15,6 +15,8 @@ use Throwable;
 
 trait HandlesBarcodeWorkspace
 {
+    use HasFilamentNotifications;
+
     /**
      * Payload konfigurasi awal untuk Alpine.js di halaman Create dan Edit.
      *
@@ -74,17 +76,31 @@ trait HandlesBarcodeWorkspace
         );
 
         if ($validator->fails()) {
+            $message = $validator->errors()->first();
+            $this->sendFilamentNotification(
+                'danger',
+                'Validasi barcode gagal',
+                $message,
+            );
+
             return [
                 'ok' => false,
-                'message' => $validator->errors()->first(),
+                'message' => $message,
             ];
         }
 
         $content = (string) $payload['content'];
         if (trim($content) === '') {
+            $message = 'Isi atau kode barcode tidak boleh hanya spasi kosong.';
+            $this->sendFilamentNotification(
+                'danger',
+                'Validasi barcode gagal',
+                $message,
+            );
+
             return [
                 'ok' => false,
-                'message' => 'Isi atau kode barcode tidak boleh hanya spasi kosong.',
+                'message' => $message,
             ];
         }
 
@@ -101,16 +117,33 @@ trait HandlesBarcodeWorkspace
                 $incomingDataUrl,
                 'barcodes',
             );
+
             if ($newImagePath === null) {
+                $message =
+                    'Gambar barcode PNG tidak valid atau melebihi batas ukuran 5 MB.';
+                $this->sendFilamentNotification(
+                    'danger',
+                    'Validasi barcode gagal',
+                    $message,
+                );
+
                 return [
                     'ok' => false,
-                    'message' => 'Gambar barcode PNG tidak valid atau melebihi batas ukuran 5 MB.',
+                    'message' => $message,
                 ];
             }
         } elseif ($existing === null || ! $hasExistingFile) {
+            $message =
+                'Pratinjau barcode PNG belum tersedia. Pastikan isi barcode valid lalu muat ulang pratinjau.';
+            $this->sendFilamentNotification(
+                'danger',
+                'Validasi barcode gagal',
+                $message,
+            );
+
             return [
                 'ok' => false,
-                'message' => 'Pratinjau barcode PNG belum tersedia. Pastikan isi barcode valid lalu muat ulang pratinjau.',
+                'message' => $message,
             ];
         }
 
@@ -159,10 +192,10 @@ trait HandlesBarcodeWorkspace
         }
 
         if ($existing === null) {
-            Notification::make()
-                ->title('Barcode berhasil dibuat.')
-                ->success()
-                ->send();
+            $this->sendFilamentNotification(
+                'success',
+                'Barcode berhasil dibuat.',
+            );
 
             $this->redirect(
                 BarcodeResource::getUrl('edit', ['record' => $saved]),
@@ -175,14 +208,12 @@ trait HandlesBarcodeWorkspace
             ];
         }
 
-        Notification::make()
-            ->title('Perubahan Barcode berhasil disimpan.')
-            ->success()
-            ->send();
+        $message = 'Perubahan Barcode berhasil disimpan.';
+        $this->sendFilamentNotification('success', $message);
 
         return [
             'ok' => true,
-            'message' => 'Perubahan barcode berhasil disimpan.',
+            'message' => $message,
             'image_url' => route(
                 'barcodes.image',
                 ['barcode' => $saved->id],

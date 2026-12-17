@@ -5,7 +5,6 @@ namespace App\Filament\Resources\DataTemplates;
 use App\Filament\Resources\DataTemplates\Pages\CreateDataTemplate;
 use App\Filament\Resources\DataTemplates\Pages\EditDataTemplate;
 use App\Filament\Resources\DataTemplates\Pages\ListDataTemplates;
-use App\Filament\Resources\DataTemplates\RelationManagers\RowsRelationManager;
 use App\Models\DataTemplate;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
@@ -191,7 +190,7 @@ class DataTemplateResource extends Resource
 
     public static function getRelations(): array
     {
-        return [RowsRelationManager::class];
+        return [];
     }
 
     public static function getPages(): array
