@@ -1,690 +1,578 @@
 <x-filament-panels::page>
+    @php
+        $workspaceConfig = $this->getWorkspaceConfig();
+        $isEditMode = (bool) ($workspaceConfig['isEditMode'] ?? false);
+    @endphp
+
+    @assets
+        @vite('resources/js/data-template-studio.js')
+    @endassets
+
     <div
         wire:ignore
-        x-data="dataTemplateStudio(@js($this->getWorkspaceConfig()))"
-        @keydown.escape.window="if (rowModalOpen) closeRowModal()"
-        class="space-y-6"
+        x-data="dataTemplateStudio(@js($workspaceConfig))"
+        @keydown.escape.window="handleEscapeKey()"
+        class="space-y-4 sm:space-y-5"
     >
-        {{-- Bagian 1: Metadata Dataset & Definisi Kolom Dinamis --}}
-        <form @submit.prevent="submitDataset()" class="space-y-6">
-            <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6 dark:border-gray-800 dark:bg-gray-900">
-                <div class="border-b border-gray-200 pb-4 dark:border-gray-800">
-                    <h2 class="text-base font-bold text-gray-950 dark:text-white">
-                        Informasi Dataset
+        @if ($isEditMode)
+            <div
+                class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white p-2 shadow-xs dark:border-gray-800 dark:bg-gray-900"
+            >
+                <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Bagian data">
+                    <button
+                        type="button"
+                        x-ref="tabRows"
+                        id="dt-tab-rows"
+                        role="tab"
+                        aria-controls="dt-panel-rows"
+                        :aria-selected="activeTab === 'rows'"
+                        :tabindex="activeTab === 'rows' ? 0 : -1"
+                        @click="switchTab('rows')"
+                        @keydown.arrow-right.prevent="switchTab('settings', true)"
+                        @keydown.end.prevent="switchTab('settings', true)"
+                        :class="activeTab === 'rows'
+                            ? 'border-amber-500 bg-amber-500 text-gray-950 hover:bg-amber-400'
+                            : 'border-transparent bg-gray-100 text-gray-800 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700'"
+                        class="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:focus-visible:outline-amber-400"
+                    >
+                        <span>Daftar Data</span>
+                        <span class="tabular-nums opacity-80" x-text="`(${rows.length})`"></span>
+                    </button>
+
+                    <button
+                        type="button"
+                        x-ref="tabSettings"
+                        id="dt-tab-settings"
+                        role="tab"
+                        aria-controls="dt-panel-settings"
+                        :aria-selected="activeTab === 'settings'"
+                        :tabindex="activeTab === 'settings' ? 0 : -1"
+                        @click="switchTab('settings')"
+                        @keydown.arrow-left.prevent="switchTab('rows', true)"
+                        @keydown.home.prevent="switchTab('rows', true)"
+                        :class="activeTab === 'settings'
+                            ? 'border-amber-500 bg-amber-500 text-gray-950 hover:bg-amber-400'
+                            : 'border-transparent bg-gray-100 text-gray-800 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700'"
+                        class="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:focus-visible:outline-amber-400"
+                    >
+                        <span>Pengaturan</span>
+                        <span
+                            x-show="hasUnsavedSettingsChanges"
+                            x-cloak
+                            class="inline-flex rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200"
+                        >
+                            Belum disimpan
+                        </span>
+                    </button>
+                </div>
+
+                <a
+                    :href="listUrl"
+                    class="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white dark:focus-visible:outline-amber-400"
+                >
+                    <svg
+                        aria-hidden="true"
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.75"
+                        class="h-4 w-4 shrink-0"
+                    >
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12.5 15l-5-5 5-5" />
+                    </svg>
+                    <span>Kembali</span>
+                </a>
+            </div>
+
+            <section
+                id="dt-panel-rows"
+                role="tabpanel"
+                aria-labelledby="dt-tab-rows"
+                x-show="activeTab === 'rows'"
+                x-cloak
+                class="min-w-0 rounded-xl border border-gray-200 bg-white shadow-xs dark:border-gray-800 dark:bg-gray-900"
+            >
+                <div class="flex flex-col gap-3 border-b border-gray-200 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:border-gray-800">
+                    <div class="min-w-0">
+                        <h2 class="text-base font-semibold text-gray-950 dark:text-white">
+                            Daftar Data
+                            <span class="ml-1 font-normal tabular-nums text-gray-600 dark:text-gray-400" x-text="`(${rows.length})`"></span>
+                        </h2>
+                        <p
+                            x-show="hasUnsavedSettingsChanges"
+                            x-cloak
+                            class="mt-1 text-xs font-medium text-amber-900 dark:text-amber-300"
+                        >
+                            Ada perubahan kolom belum disimpan. Simpan di tab Pengaturan agar formulir dan contoh impor ikut berubah.
+                        </p>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
+                        <button
+                            type="button"
+                            @click="openImportModal($event.currentTarget)"
+                            class="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100 active:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus-visible:outline-amber-400"
+                        >
+                            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" class="h-4 w-4 shrink-0">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M10 12.5V3.5m0 0-3.25 3.25M10 3.5l3.25 3.25M3.5 13v2a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5v-2" />
+                            </svg>
+                            <span>Import Excel</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            @click="openNewRowModal($event.currentTarget)"
+                            class="inline-flex min-h-[44px] cursor-pointer items-center justify-center whitespace-nowrap rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-gray-950 transition-colors hover:bg-amber-400 active:bg-amber-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:focus-visible:outline-amber-400"
+                        >
+                            Tambah Data
+                        </button>
+                    </div>
+                </div>
+
+                <div
+                    x-show="rows.length > 0"
+                    class="flex flex-col gap-2 border-b border-gray-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:border-gray-800"
+                >
+                    <div class="w-full sm:max-w-sm">
+                        <label for="dt-row-filter" class="sr-only">Cari data</label>
+                        <div class="relative">
+                            <svg
+                                aria-hidden="true"
+                                viewBox="0 0 20 20"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.75"
+                                class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-gray-400"
+                            >
+                                <circle cx="9" cy="9" r="5.5" />
+                                <path stroke-linecap="round" d="M13.5 13.5 17 17" />
+                            </svg>
+                            <input
+                                id="dt-row-filter"
+                                type="search"
+                                x-model="rowSearch"
+                                @input="pendingDeleteRowId = null"
+                                placeholder="Cari data..."
+                                class="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white py-2 pr-3.5 pl-9 text-sm text-gray-950 placeholder:text-gray-500 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:placeholder:text-gray-400 dark:focus-visible:outline-amber-400"
+                            >
+                        </div>
+                    </div>
+
+                    <p
+                        x-show="hiddenTableColumnsCount > 0"
+                        x-cloak
+                        class="text-xs text-gray-600 dark:text-gray-400"
+                        x-text="`Menampilkan ${visibleTableColumns.length} dari ${tableColumns.length} kolom. Klik Lihat untuk detail lengkap.`"
+                    ></p>
+                </div>
+
+                <div x-show="rows.length === 0" class="px-4 py-10 text-center sm:px-6">
+                    <p class="text-sm font-semibold text-gray-950 dark:text-white">
+                        Belum ada data tersimpan
+                    </p>
+                    <p class="mx-auto mt-1 max-w-sm text-sm text-gray-600 dark:text-gray-400">
+                        Tambah satu per satu atau unggah sekaligus dari file Excel.
+                    </p>
+                    <div class="mt-4 flex flex-col justify-center gap-2 sm:flex-row">
+                        <button
+                            type="button"
+                            @click="openImportModal($event.currentTarget)"
+                            class="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-5 py-2 text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100 active:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus-visible:outline-amber-400"
+                        >
+                            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" class="h-4 w-4 shrink-0">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M10 12.5V3.5m0 0-3.25 3.25M10 3.5l3.25 3.25M3.5 13v2a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5v-2" />
+                            </svg>
+                            <span>Import Excel</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            @click="openNewRowModal($event.currentTarget)"
+                            class="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg bg-amber-500 px-5 py-2 text-sm font-semibold text-gray-950 transition-colors hover:bg-amber-400 active:bg-amber-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:focus-visible:outline-amber-400"
+                        >
+                            Tambah Data
+                        </button>
+                    </div>
+                </div>
+
+                <div x-show="rows.length > 0 && filteredRows.length === 0" class="px-4 py-10 text-center sm:px-6">
+                    <p class="text-sm font-semibold text-gray-950 dark:text-white">
+                        Data tidak ditemukan
+                    </p>
+                    <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                        Coba kata kunci lain atau tampilkan semua data.
+                    </p>
+                    <button
+                        type="button"
+                        @click="rowSearch = ''"
+                        class="mt-4 inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus-visible:outline-amber-400"
+                    >
+                        Reset Pencarian
+                    </button>
+                </div>
+
+                <ul x-show="filteredRows.length > 0" class="divide-y divide-gray-200 md:hidden dark:divide-gray-800">
+                    <template x-for="(row, rowIdx) in filteredRows" :key="`m-${row.id}`">
+                        <li class="space-y-3 p-4">
+                            <div class="min-w-0">
+                                <p class="text-xs font-medium tabular-nums text-gray-600 dark:text-gray-400" x-text="`#${rowIdx + 1}`"></p>
+                                <p
+                                    class="mt-0.5 truncate text-sm font-semibold text-gray-950 dark:text-white"
+                                    :title="visibleTableColumns.length > 0 ? (row.data?.[visibleTableColumns[0].key] ?? '') : ''"
+                                    x-text="visibleTableColumns.length > 0 ? displayValue(row.data?.[visibleTableColumns[0].key]) : `Data #${rowIdx + 1}`"
+                                ></p>
+                            </div>
+
+                            <dl x-show="visibleTableColumns.length > 1" class="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                                <template x-for="col in visibleTableColumns.slice(1)" :key="`mc-${row.id}-${col.key}`">
+                                    <div class="min-w-0">
+                                        <dt class="truncate text-gray-600 dark:text-gray-400" x-text="col.label"></dt>
+                                        <dd
+                                            class="mt-0.5 truncate font-medium text-gray-900 dark:text-gray-100"
+                                            :title="row.data?.[col.key] ?? ''"
+                                            x-text="displayValue(row.data?.[col.key])"
+                                        ></dd>
+                                    </div>
+                                </template>
+                            </dl>
+
+                            <p
+                                x-show="hiddenTableColumnsCount > 0"
+                                x-cloak
+                                class="text-xs text-gray-600 dark:text-gray-400"
+                                x-text="`+${hiddenTableColumnsCount} kolom lainnya`"
+                            ></p>
+
+                            <div class="flex flex-wrap items-center gap-2 pt-1">
+                                <template x-if="pendingDeleteRowId !== row.id">
+                                    <div class="grid w-full grid-cols-3 gap-2">
+                                        <button
+                                            type="button"
+                                            @click="openViewRowModal(row, $event.currentTarget)"
+                                            class="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg border border-gray-300 bg-white px-2 text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100 active:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus-visible:outline-amber-400"
+                                        >
+                                            Lihat
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="openEditRowModal(row, $event.currentTarget)"
+                                            class="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg border border-gray-300 bg-white px-2 text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100 active:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus-visible:outline-amber-400"
+                                        >
+                                            Edit
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="pendingDeleteRowId = row.id"
+                                            class="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg border border-red-300 bg-white px-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-50 active:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 motion-reduce:transition-none dark:border-red-800 dark:bg-gray-950 dark:text-red-300 dark:hover:bg-red-950/60 dark:focus-visible:outline-red-400"
+                                        >
+                                            Hapus
+                                        </button>
+                                    </div>
+                                </template>
+
+                                <template x-if="pendingDeleteRowId === row.id">
+                                    <div class="grid w-full grid-cols-2 gap-2">
+                                        <button
+                                            type="button"
+                                            @click="confirmDeleteRow(row.id)"
+                                            :disabled="isDeletingRow"
+                                            class="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg bg-red-600 px-3 text-sm font-semibold text-white transition-colors hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+                                        >
+                                            <span x-show="!isDeletingRow">Yakin Hapus</span>
+                                            <span x-show="isDeletingRow">Menghapus...</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="pendingDeleteRowId = null"
+                                            :disabled="isDeletingRow"
+                                            class="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus-visible:outline-amber-400"
+                                        >
+                                            Batal
+                                        </button>
+                                    </div>
+                                </template>
+                            </div>
+                        </li>
+                    </template>
+                </ul>
+
+                <div x-show="filteredRows.length > 0" class="hidden overflow-x-auto md:block">
+                    <table class="w-full min-w-[46rem] table-fixed divide-y divide-gray-200 text-left text-sm dark:divide-gray-800">
+                        <thead class="bg-gray-50 text-xs font-medium text-gray-700 dark:bg-gray-950 dark:text-gray-300">
+                            <tr>
+                                <th class="w-16 px-4 py-3 sm:pr-3 sm:pl-6">#</th>
+                                <template x-for="col in visibleTableColumns" :key="`th-${col.key}`">
+                                    <th class="px-4 py-3" :title="col.label">
+                                        <span class="block truncate" x-text="col.label"></span>
+                                    </th>
+                                </template>
+                                <th class="w-[16.5rem] px-4 py-3 text-right sm:pr-6 sm:pl-3">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200 bg-white dark:divide-gray-800 dark:bg-gray-900">
+                            <template x-for="(row, rowIdx) in filteredRows" :key="`d-${row.id}`">
+                                <tr class="transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-800/40 motion-reduce:transition-none">
+                                    <td class="px-4 py-3 tabular-nums text-gray-600 sm:pr-3 sm:pl-6 dark:text-gray-400" x-text="rowIdx + 1"></td>
+                                    <template x-for="(col, colIdx) in visibleTableColumns" :key="`td-${row.id}-${col.key}`">
+                                        <td class="px-4 py-3" :title="row.data?.[col.key] ?? ''">
+                                            <span
+                                                :class="colIdx === 0 ? 'font-medium text-gray-950 dark:text-white' : 'text-gray-700 dark:text-gray-300'"
+                                                class="block truncate"
+                                                x-text="displayValue(row.data?.[col.key])"
+                                            ></span>
+                                        </td>
+                                    </template>
+                                    <td class="px-4 py-3 text-right sm:pr-6 sm:pl-3">
+                                        <div class="inline-flex items-center justify-end gap-1.5">
+                                            <template x-if="pendingDeleteRowId !== row.id">
+                                                <div class="inline-flex items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        @click="openViewRowModal(row, $event.currentTarget)"
+                                                        class="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100 active:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus-visible:outline-amber-400"
+                                                    >
+                                                        Lihat
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        @click="openEditRowModal(row, $event.currentTarget)"
+                                                        class="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100 active:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus-visible:outline-amber-400"
+                                                    >
+                                                        Edit
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        @click="pendingDeleteRowId = row.id"
+                                                        class="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg border border-red-300 bg-white px-3 text-sm font-medium text-red-700 transition-colors hover:bg-red-50 active:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 motion-reduce:transition-none dark:border-red-800 dark:bg-gray-950 dark:text-red-300 dark:hover:bg-red-950/60 dark:focus-visible:outline-red-400"
+                                                    >
+                                                        Hapus
+                                                    </button>
+                                                </div>
+                                            </template>
+
+                                            <template x-if="pendingDeleteRowId === row.id">
+                                                <div class="inline-flex items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        @click="confirmDeleteRow(row.id)"
+                                                        :disabled="isDeletingRow"
+                                                        class="inline-flex min-h-[44px] cursor-pointer items-center whitespace-nowrap rounded-lg bg-red-600 px-3.5 text-sm font-semibold text-white transition-colors hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+                                                    >
+                                                        <span x-show="!isDeletingRow">Yakin</span>
+                                                        <span x-show="isDeletingRow">...</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        @click="pendingDeleteRowId = null"
+                                                        :disabled="isDeletingRow"
+                                                        class="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg border border-gray-300 bg-white px-3.5 text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus-visible:outline-amber-400"
+                                                    >
+                                                        Batal
+                                                    </button>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        @endif
+
+        <form
+            id="dt-panel-settings"
+            :role="isEditMode ? 'tabpanel' : null"
+            :aria-labelledby="isEditMode ? 'dt-tab-settings' : null"
+            x-show="!isEditMode || activeTab === 'settings'"
+            novalidate
+            @submit.prevent="submitDataset()"
+            class="space-y-4 sm:space-y-5"
+        >
+            @if (! $isEditMode)
+                <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-xs sm:p-5 dark:border-gray-800 dark:bg-gray-900">
+                    <div
+                        x-show="!hasStagedImport"
+                        class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                        <div class="min-w-0">
+                            <h2 class="text-base font-semibold text-gray-950 dark:text-white">
+                                Import dari Excel atau CSV
+                            </h2>
+                            <p class="mt-0.5 text-sm text-gray-600 dark:text-gray-400">
+                                Opsional. Unggah file untuk mengisi kolom dan data awal sekaligus saat menyimpan.
+                            </p>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
+                            <button
+                                type="button"
+                                @click="downloadSampleFile()"
+                                :disabled="isDownloadingSample || importTemplateHeaders.length === 0"
+                                class="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100 active:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus-visible:outline-amber-400"
+                            >
+                                <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" class="h-4 w-4 shrink-0">
+                                    <path stroke-linecap="square" d="M10 3v9m0 0-3.25-3.25M10 12l3.25-3.25M3.5 14v2.5h13V14" />
+                                </svg>
+                                <span x-text="isDownloadingSample ? 'Menyiapkan...' : 'Unduh Contoh Excel'"></span>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="openImportModal($event.currentTarget)"
+                                class="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-500 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-950 transition-colors hover:bg-amber-100 active:bg-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:border-amber-400 dark:bg-amber-950/60 dark:text-amber-100 dark:hover:bg-amber-900/70 dark:focus-visible:outline-amber-400"
+                            >
+                                <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" class="h-4 w-4 shrink-0">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M10 12.5V3.5m0 0-3.25 3.25M10 3.5l3.25 3.25M3.5 13v2a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5v-2" />
+                                </svg>
+                                <span>Import File</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div
+                        x-show="hasStagedImport"
+                        x-cloak
+                        class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                        <div class="min-w-0">
+                            <p class="text-xs font-medium text-amber-900 dark:text-amber-300">
+                                File siap diimpor saat data disimpan
+                            </p>
+                            <p class="mt-0.5 truncate text-sm font-semibold text-gray-950 dark:text-white" x-text="importFileName"></p>
+                            <p class="mt-0.5 text-xs tabular-nums text-gray-600 dark:text-gray-400" x-text="importFileSummary"></p>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
+                            <button
+                                type="button"
+                                @click="openImportModal($event.currentTarget)"
+                                class="inline-flex min-h-[44px] cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100 active:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus-visible:outline-amber-400"
+                            >
+                                Atur Ulang
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="clearStagedImport()"
+                                class="inline-flex min-h-[44px] cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border border-red-300 bg-white px-3.5 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-50 active:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 motion-reduce:transition-none dark:border-red-800 dark:bg-gray-950 dark:text-red-300 dark:hover:bg-red-950/60 dark:focus-visible:outline-red-400"
+                            >
+                                Hapus File
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            @endif
+
+            <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-xs sm:p-6 dark:border-gray-800 dark:bg-gray-900">
+                <div class="border-b border-gray-200 pb-3.5 dark:border-gray-800">
+                    <h2 class="text-base font-semibold text-gray-950 dark:text-white">
+                        Info Data
                     </h2>
-                    <p class="mt-0.5 text-xs text-gray-700 dark:text-gray-300">
-                        Definisikan identitas dataset jadwal untuk dipakai pada auto-fill Custom Template.
+                    <p class="mt-0.5 text-sm text-gray-600 dark:text-gray-400">
+                        Dipakai untuk mengisi dokumen secara otomatis.
                     </p>
                 </div>
 
-                <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="min-w-0">
-                        <label for="dt-name" class="mb-1.5 block text-sm font-semibold text-gray-900 dark:text-gray-100">
-                            Nama Data Template
+                        <label for="dt-name" class="mb-1.5 block text-sm font-medium text-gray-900 dark:text-gray-100">
+                            Nama Data
+                            <span class="ml-0.5 text-red-600 dark:text-red-400" aria-hidden="true">*</span>
                         </label>
                         <input
                             id="dt-name"
                             type="text"
                             x-model="name"
-                            placeholder="Contoh: Jadwal Penerbangan Langsung dari Wamena"
-                            required
-                            class="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                            @input="if (name.trim() !== '') nameError = ''"
+                            placeholder="Misal: Jadwal Pesawat Wamena"
+                            :aria-invalid="Boolean(nameError)"
+                            :class="nameError
+                                ? 'border-red-500 focus-visible:outline-red-600 dark:border-red-500 dark:focus-visible:outline-red-400'
+                                : 'border-gray-300 focus-visible:outline-amber-600 dark:border-gray-700 dark:focus-visible:outline-amber-400'"
+                            class="min-h-[44px] w-full rounded-lg border bg-white px-3.5 py-2 text-sm text-gray-950 placeholder:text-gray-500 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none dark:bg-gray-950 dark:text-gray-100 dark:placeholder:text-gray-400"
                         >
+                        <p
+                            x-show="nameError"
+                            x-cloak
+                            role="alert"
+                            class="mt-1.5 text-xs font-medium text-red-700 dark:text-red-300"
+                            x-text="nameError"
+                        ></p>
                     </div>
 
                     <div class="min-w-0">
-                        <label for="dt-slug" class="mb-1.5 block text-sm font-semibold text-gray-900 dark:text-gray-100">
-                            Slug (Opsional)
-                        </label>
-                        <input
-                            id="dt-slug"
-                            type="text"
-                            x-model="slug"
-                            placeholder="Otomatis dari nama jika dikosongkan"
-                            class="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 font-mono text-sm text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                        >
-                    </div>
-
-                    <div class="min-w-0">
-                        <label for="dt-category" class="mb-1.5 block text-sm font-semibold text-gray-900 dark:text-gray-100">
-                            Kategori Moda
+                        <label for="dt-category" class="mb-1.5 block text-sm font-medium text-gray-900 dark:text-gray-100">
+                            Kategori
                         </label>
                         <select
                             id="dt-category"
                             x-model="category"
-                            class="min-h-[44px] w-full cursor-pointer rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                            class="min-h-[44px] w-full cursor-pointer rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-950 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:focus-visible:outline-amber-400"
                         >
                             <template x-for="opt in categoryOptions" :key="opt.value">
                                 <option :value="opt.value" x-text="opt.label"></option>
                             </template>
                         </select>
                     </div>
+                </div>
+
+                <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <label for="dt-active" class="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-medium text-gray-900 dark:text-gray-100">
+                        <input
+                            id="dt-active"
+                            type="checkbox"
+                            x-model="isActive"
+                            class="h-4 w-4 cursor-pointer rounded border-gray-300 text-amber-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 dark:border-gray-600 dark:bg-gray-950 dark:focus-visible:outline-amber-400"
+                        >
+                        <span>Tampilkan di pilihan dokumen</span>
+                    </label>
+
+                    <button
+                        type="button"
+                        @click="showAdvanced = !showAdvanced"
+                        :aria-expanded="showAdvanced"
+                        aria-controls="dt-advanced-fields"
+                        class="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white dark:focus-visible:outline-amber-400"
+                    >
+                        <span>Pengaturan lanjutan</span>
+                        <svg
+                            aria-hidden="true"
+                            viewBox="0 0 20 20"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.75"
+                            :class="showAdvanced ? 'rotate-180' : ''"
+                            class="h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none"
+                        >
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 7.5 10 12.5 15 7.5" />
+                        </svg>
+                    </button>
+                </div>
+
+                <div
+                    id="dt-advanced-fields"
+                    x-show="showAdvanced"
+                    x-cloak
+                    class="mt-4 grid grid-cols-1 gap-4 border-t border-gray-200 pt-4 sm:grid-cols-2 dark:border-gray-800"
+                >
+                    <div class="min-w-0">
+                        <label for="dt-slug" class="mb-1.5 block text-sm font-medium text-gray-900 dark:text-gray-100">
+                            Alamat Singkat (Opsional)
+                        </label>
+                        <input
+                            id="dt-slug"
+                            type="text"
+                            x-model="slug"
+                            placeholder="Otomatis dari nama"
+                            class="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 font-mono text-sm text-gray-950 placeholder:text-gray-500 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 motion-reduce:transition-none dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:placeholder:text-gray-400 dark:focus-visible:outline-amber-400"
+                        >
+                    </div>
 
                     <div class="min-w-0">
-                        <label for="dt-primary-key" class="mb-1.5 block text-sm font-semibold text-gray-900 dark:text-gray-100">
-                            Key Utama (Opsional)
+                        <label for="dt-primary-key" class="mb-1.5 block text-sm font-medium text-gray-900 dark:text-gray-100">
+                            Kolom Utama (Opsional)
                         </label>
-                        <input
+                        <select
                             id="dt-primary-key"
-                            type="text"
-                            x-model="primaryDisplayKey"
-                            placeholder="Contoh: nomor_penerbangan"
-                            class="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 font-mono text-sm text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                        >
-                    </div>
-
-                    <div class="min-w-0 md:col-span-2">
-                        <label for="dt-section-title" class="mb-1.5 block text-sm font-semibold text-gray-900 dark:text-gray-100">
-                            Judul Bagian / Sub-Tabel (Opsional)
-                        </label>
-                        <input
-                            id="dt-section-title"
-                            type="text"
-                            x-model="sectionTitle"
-                            placeholder="Contoh: BAGIAN 1 - LANGSUNG DARI WAMENA"
-                            class="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                        >
-                    </div>
-
-                    <div class="min-w-0 md:col-span-2">
-                        <label for="dt-description" class="mb-1.5 block text-sm font-semibold text-gray-900 dark:text-gray-100">
-                            Deskripsi (Opsional)
-                        </label>
-                        <textarea
-                            id="dt-description"
-                            rows="2"
-                            x-model="description"
-                            placeholder="Catatan sumber data atau periode jadwal."
-                            class="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                        ></textarea>
-                    </div>
-
-                    <div class="md:col-span-2">
-                        <label for="dt-active" class="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-medium text-gray-900 dark:text-gray-100">
-                            <input
-                                id="dt-active"
-                                type="checkbox"
-                                x-model="isActive"
-                                class="h-4 w-4 cursor-pointer rounded border-gray-300 text-primary-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-                            >
-                            <span>Aktif (tampil di pilihan Custom Template)</span>
-                        </label>
-                    </div>
-                </div>
-            </section>
-
-            {{-- Definisi Kolom Dinamis --}}
-            <section class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6 dark:border-gray-800 dark:bg-gray-900">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4 dark:border-gray-800">
-                    <div>
-                        <h2 class="text-base font-bold text-gray-950 dark:text-white">
-                            Definisi Kolom Dinamis (<span x-text="columns.length"></span>)
-                        </h2>
-                        <p class="mt-0.5 text-xs text-gray-700 dark:text-gray-300">
-                            Pencocokan ke AcroForm memakai key maupun label setelah dinormalisasi ke snake_case.
-                        </p>
-                    </div>
-
-                    <button
-                        type="button"
-                        @click="addColumn()"
-                        class="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg border border-primary-600 bg-white px-4 py-2 text-xs font-semibold text-primary-700 hover:bg-primary-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-primary-500 dark:bg-gray-900 dark:text-primary-300 dark:hover:bg-primary-950/60"
-                    >
-                        Tambah Kolom
-                    </button>
-                </div>
-
-                <div class="mt-4 space-y-3">
-                    <template x-for="(col, idx) in columns" :key="col._uid">
-                        <div class="grid grid-cols-1 gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3 md:grid-cols-12 md:items-end dark:border-gray-800 dark:bg-gray-950">
-                            <div class="min-w-0 md:col-span-4">
-                                <label :for="`dt-col-key-${idx}`" class="mb-1 block text-xs font-semibold text-gray-900 dark:text-gray-100">
-                                    Key Kolom (snake_case)
-                                </label>
-                                <input
-                                    :id="`dt-col-key-${idx}`"
-                                    type="text"
-                                    x-model="col.key"
-                                    placeholder="nomor_penerbangan"
-                                    required
-                                    class="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-mono text-xs text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                                >
-                            </div>
-
-                            <div class="min-w-0 md:col-span-4">
-                                <label :for="`dt-col-label-${idx}`" class="mb-1 block text-xs font-semibold text-gray-900 dark:text-gray-100">
-                                    Label Tampilan
-                                </label>
-                                <input
-                                    :id="`dt-col-label-${idx}`"
-                                    type="text"
-                                    x-model="col.label"
-                                    placeholder="Nomor Penerbangan"
-                                    required
-                                    class="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                                >
-                            </div>
-
-                            <div class="min-w-0 md:col-span-2">
-                                <label :for="`dt-col-type-${idx}`" class="mb-1 block text-xs font-semibold text-gray-900 dark:text-gray-100">
-                                    Tipe
-                                </label>
-                                <select
-                                    :id="`dt-col-type-${idx}`"
-                                    x-model="col.type"
-                                    class="min-h-[44px] w-full cursor-pointer rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                                >
-                                    <template x-for="typeOpt in columnTypeOptions" :key="typeOpt.value">
-                                        <option :value="typeOpt.value" x-text="typeOpt.label"></option>
-                                    </template>
-                                </select>
-                            </div>
-
-                            <div class="flex items-center gap-1.5 md:col-span-2 md:justify-end">
-                                <button
-                                    type="button"
-                                    @click="moveColumn(idx, -1)"
-                                    :disabled="idx === 0"
-                                    :aria-label="`Naikkan kolom ${col.label || idx + 1}`"
-                                    class="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg border border-gray-300 bg-white text-xs font-bold text-gray-900 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                                >
-                                    ^
-                                </button>
-                                <button
-                                    type="button"
-                                    @click="moveColumn(idx, 1)"
-                                    :disabled="idx === columns.length - 1"
-                                    :aria-label="`Turunkan kolom ${col.label || idx + 1}`"
-                                    class="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg border border-gray-300 bg-white text-xs font-bold text-gray-900 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                                >
-                                    v
-                                </button>
-                                <button
-                                    type="button"
-                                    @click="removeColumn(idx)"
-                                    :disabled="columns.length <= 1"
-                                    class="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg border border-red-300 bg-white px-2.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-800 dark:bg-gray-900 dark:text-red-300 dark:hover:bg-red-950/60"
-                                >
-                                    Hapus
-                                </button>
-                            </div>
-                        </div>
-                    </template>
-                </div>
-
-                <div class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-4 dark:border-gray-800">
-                    <a
-                        :href="listUrl"
-                        class="inline-flex min-h-[44px] cursor-pointer items-center text-xs font-semibold text-gray-700 underline hover:text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:text-gray-300 dark:hover:text-white"
-                    >
-                        Kembali ke daftar Data Template
-                    </a>
-
-                    <button
-                        type="submit"
-                        :disabled="isSavingDataset"
-                        class="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg bg-primary-600 px-5 py-2 text-sm font-semibold text-white hover:bg-primary-700 active:bg-primary-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                        <span x-show="!isSavingDataset" x-text="isEditMode ? 'Simpan Perubahan Dataset' : 'Simpan Data Template'"></span>
-                        <span x-show="isSavingDataset">Menyimpan...</span>
-                    </button>
-                </div>
-            </section>
-        </form>
-
-        {{-- Bagian 2: Kelola Baris Jadwal (Muncul pada mode Edit) --}}
-        <section
-            x-show="isEditMode"
-            x-cloak
-            class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6 dark:border-gray-800 dark:bg-gray-900"
-        >
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4 dark:border-gray-800">
-                <div>
-                    <h2 class="text-base font-bold text-gray-950 dark:text-white">
-                        Baris Jadwal (<span x-text="rows.length"></span>)
-                    </h2>
-                    <p class="mt-0.5 text-xs text-gray-700 dark:text-gray-300">
-                        Input form baris otomatis mengikuti definisi kolom yang sudah tersimpan.
-                    </p>
-                </div>
-
-                <button
-                    type="button"
-                    @click="openNewRowModal()"
-                    class="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg bg-primary-600 px-4 py-2 text-xs font-semibold text-white hover:bg-primary-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
-                >
-                    Tambah Baris Jadwal
-                </button>
-            </div>
-
-            <div class="mt-4">
-                <label for="dt-row-filter" class="sr-only">Cari baris jadwal</label>
-                <input
-                    id="dt-row-filter"
-                    type="search"
-                    x-model="rowSearch"
-                    placeholder="Cari label jadwal, kode, atau nilai kolom..."
-                    class="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                >
-            </div>
-
-            <div x-show="filteredRows.length === 0" x-cloak class="mt-4 rounded-xl border border-dashed border-gray-300 bg-gray-50 p-6 text-center text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-300">
-                Belum ada baris jadwal yang sesuai. Klik Tambah Baris Jadwal untuk menambahkan data.
-            </div>
-
-            <div x-show="filteredRows.length > 0" x-cloak class="mt-4 overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
-                <table class="w-full min-w-[640px] divide-y divide-gray-200 text-left text-xs dark:divide-gray-800">
-                    <thead class="bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
-                        <tr>
-                            <th class="px-3 py-3 font-semibold">#</th>
-                            <th class="px-3 py-3 font-semibold">Kode</th>
-                            <th class="px-3 py-3 font-semibold">Label Dropdown</th>
-                            <template x-for="col in previewColumns" :key="col.key">
-                                <th class="px-3 py-3 font-semibold" x-text="col.label"></th>
-                            </template>
-                            <th class="px-3 py-3 font-semibold">Status</th>
-                            <th class="px-3 py-3 text-right font-semibold">Aksi</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-200 bg-white dark:divide-gray-800 dark:bg-gray-900">
-                        <template x-for="row in filteredRows" :key="row.id">
-                            <tr>
-                                <td class="px-3 py-2.5 text-gray-700 dark:text-gray-300" x-text="row.sort_order"></td>
-                                <td class="px-3 py-2.5 font-mono font-semibold text-gray-950 dark:text-white" x-text="row.lookup_key || '-'"></td>
-                                <td class="px-3 py-2.5 text-gray-950 dark:text-white" x-text="row.row_label"></td>
-                                <template x-for="col in previewColumns" :key="`${row.id}-${col.key}`">
-                                    <td class="px-3 py-2.5 text-gray-700 dark:text-gray-300" x-text="row.data?.[col.key] || '-'"></td>
-                                </template>
-                                <td class="px-3 py-2.5">
-                                    <span
-                                        :class="row.is_active ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200' : 'border-gray-300 bg-gray-100 text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300'"
-                                        class="inline-flex rounded border px-2 py-0.5 font-semibold"
-                                        x-text="row.is_active ? 'Aktif' : 'Nonaktif'"
-                                    ></span>
-                                </td>
-                                <td class="px-3 py-2.5 text-right">
-                                    <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
-                                        <template x-if="pendingDeleteRowId !== row.id">
-                                            <div class="inline-flex gap-1.5">
-                                                <button
-                                                    type="button"
-                                                    @click="openEditRowModal(row)"
-                                                    class="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg border border-gray-300 bg-white px-3 text-xs font-semibold text-gray-900 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700"
-                                                >
-                                                    Edit
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    @click="pendingDeleteRowId = row.id"
-                                                    class="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg border border-red-300 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-800 dark:bg-gray-900 dark:text-red-300 dark:hover:bg-red-950/60"
-                                                >
-                                                    Hapus
-                                                </button>
-                                            </div>
-                                        </template>
-
-                                        <template x-if="pendingDeleteRowId === row.id">
-                                            <div class="inline-flex items-center gap-1.5">
-                                                <button
-                                                    type="button"
-                                                    @click="confirmDeleteRow(row.id)"
-                                                    :disabled="isDeletingRow"
-                                                    class="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-                                                >
-                                                    Yakin Hapus
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    @click="pendingDeleteRowId = null"
-                                                    class="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg border border-gray-300 bg-white px-3 text-xs font-semibold text-gray-900 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
-                                                >
-                                                    Batal
-                                                </button>
-                                            </div>
-                                        </template>
-                                    </div>
-                                </td>
-                            </tr>
-                        </template>
-                    </tbody>
-                </table>
-            </div>
-        </section>
-
-        {{-- Modal Tambah / Edit Baris Jadwal --}}
-        <div
-            x-show="rowModalOpen"
-            x-cloak
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="dt-row-modal-title"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/60 p-4"
-            @click.self="closeRowModal()"
-        >
-            <form
-                @submit.prevent="submitRow()"
-                class="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-xl border border-gray-200 bg-white p-5 shadow-xl sm:p-6 dark:border-gray-800 dark:bg-gray-900"
-            >
-                <div class="flex items-center justify-between gap-2 border-b border-gray-200 pb-3 dark:border-gray-800">
-                    <h3 id="dt-row-modal-title" class="text-base font-bold text-gray-950 dark:text-white" x-text="rowForm.id ? 'Edit Baris Jadwal' : 'Tambah Baris Jadwal'"></h3>
-                    <button
-                        type="button"
-                        @click="closeRowModal()"
-                        aria-label="Tutup dialog"
-                        class="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg border border-gray-300 text-sm font-bold text-gray-900 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-100 dark:hover:bg-gray-800"
-                    >
-                        X
-                    </button>
-                </div>
-
-                <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <div class="md:col-span-2">
-                        <label for="dt-rf-label" class="mb-1 block text-xs font-semibold text-gray-900 dark:text-gray-100">
-                            Label Dropdown
-                        </label>
-                        <input
-                            id="dt-rf-label"
-                            type="text"
-                            x-model="rowForm.row_label"
-                            placeholder="Contoh: IW-1634 | Wings Air | Wamena - Jayapura (07:30)"
-                            required
-                            class="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                        >
-                    </div>
-
-                    <div>
-                        <label for="dt-rf-key" class="mb-1 block text-xs font-semibold text-gray-900 dark:text-gray-100">
-                            Kode Pencarian Cepat (Opsional)
-                        </label>
-                        <input
-                            id="dt-rf-key"
-                            type="text"
-                            x-model="rowForm.lookup_key"
-                            placeholder="Contoh: IW-1634"
-                            class="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-mono text-sm text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                        >
-                    </div>
-
-                    <div>
-                        <label for="dt-rf-order" class="mb-1 block text-xs font-semibold text-gray-900 dark:text-gray-100">
-                            Urutan
-                        </label>
-                        <input
-                            id="dt-rf-order"
-                            type="number"
-                            min="0"
-                            x-model.number="rowForm.sort_order"
-                            class="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                        >
-                    </div>
-
-                    <div class="md:col-span-2">
-                        <label for="dt-rf-active" class="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-xs font-medium text-gray-900 dark:text-gray-100">
-                            <input
-                                id="dt-rf-active"
-                                type="checkbox"
-                                x-model="rowForm.is_active"
-                                class="h-4 w-4 cursor-pointer rounded border-gray-300 text-primary-600"
-                            >
-                            <span>Baris aktif</span>
-                        </label>
-                    </div>
-
-                    <div class="border-t border-gray-200 pt-3 md:col-span-2 dark:border-gray-800">
-                        <h4 class="text-xs font-bold text-gray-950 dark:text-white">
-                            Isi Data Kolom
-                        </h4>
-                    </div>
-
-                    <template x-for="col in savedColumns" :key="`rf-${col.key}`">
-                        <div>
-                            <label :for="`dt-rf-col-${col.key}`" class="mb-1 block text-xs font-semibold text-gray-900 dark:text-gray-100" x-text="col.label"></label>
-                            <input
-                                :id="`dt-rf-col-${col.key}`"
-                                :type="col.type === 'integer' ? 'number' : 'text'"
-                                x-model="rowForm.data[col.key]"
-                                :placeholder="col.type === 'time' ? 'Contoh: 07:30' : (col.type === 'date' ? 'Contoh: 2026-12-17' : '')"
-                                class="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                            >
-                        </div>
-                    </template>
-                </div>
-
-                <div class="mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-gray-200 pt-4 dark:border-gray-800">
-                    <button
-                        type="button"
-                        @click="closeRowModal()"
-                        class="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg border border-gray-300 bg-white px-4 text-xs font-semibold text-gray-900 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
-                    >
-                        Batal
-                    </button>
-                    <button
-                        type="submit"
-                        :disabled="isSavingRow"
-                        class="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg bg-primary-600 px-4 text-xs font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                        <span x-show="!isSavingRow" x-text="rowForm.id ? 'Simpan Baris' : 'Tambahkan Baris'"></span>
-                        <span x-show="isSavingRow">Menyimpan...</span>
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    @include('filament.partials.notification-helper')
-
-    <script>
-        function dataTemplateStudio(config) {
-            const initial = config.initialState || {};
-            let uidSeq = 1;
-            const withUid = (col) => ({
-                _uid: uidSeq++,
-                key: col.key || '',
-                label: col.label || '',
-                type: col.type || 'string',
-            });
-
-            const initialColumns = Array.isArray(initial.columns) && initial.columns.length > 0
-                ? initial.columns.map(withUid)
-                : [withUid({})];
-
-            return {
-                isEditMode: Boolean(config.isEditMode),
-                listUrl: config.listUrl,
-                categoryOptions: Object.entries(config.categories || {}).map(([value, label]) => ({ value, label })),
-                columnTypeOptions: Object.entries(config.columnTypes || {}).map(([value, label]) => ({ value, label })),
-
-                name: initial.name || '',
-                slug: initial.slug || '',
-                category: initial.category || 'pesawat',
-                primaryDisplayKey: initial.primary_display_key || '',
-                sectionTitle: initial.section_title || '',
-                description: initial.description || '',
-                isActive: initial.is_active !== undefined ? Boolean(initial.is_active) : true,
-
-                columns: initialColumns,
-                savedColumns: initialColumns.map((c) => ({ key: c.key, label: c.label, type: c.type })).filter((c) => c.key),
-                rows: Array.isArray(config.initialRows) ? config.initialRows : [],
-                rowSearch: '',
-
-                isSavingDataset: false,
-                rowModalOpen: false,
-                isSavingRow: false,
-                isDeletingRow: false,
-                pendingDeleteRowId: null,
-                rowForm: {
-                    id: null,
-                    row_label: '',
-                    lookup_key: '',
-                    sort_order: 0,
-                    is_active: true,
-                    data: {},
-                },
-
-                get previewColumns() {
-                    return this.savedColumns.filter((c) => c.key !== 'no').slice(0, 3);
-                },
-
-                get filteredRows() {
-                    const q = (this.rowSearch || '').trim().toLowerCase();
-                    if (!q) {
-                        return this.rows;
-                    }
-
-                    return this.rows.filter((row) => {
-                        if (String(row.row_label || '').toLowerCase().includes(q)) {
-                            return true;
-                        }
-                        if (String(row.lookup_key || '').toLowerCase().includes(q)) {
-                            return true;
-                        }
-                        return Object.values(row.data || {}).some((v) => String(v || '').toLowerCase().includes(q));
-                    });
-                },
-
-                notify(type, title, body = '') {
-                    window.filamentNotify(type, title, body, this.$wire);
-                },
-
-                addColumn() {
-                    this.columns.push(withUid({ key: '', label: '', type: 'string' }));
-                },
-
-                removeColumn(idx) {
-                    if (this.columns.length <= 1) {
-                        return;
-                    }
-                    this.columns.splice(idx, 1);
-                },
-
-                moveColumn(idx, delta) {
-                    const target = idx + delta;
-                    if (target < 0 || target >= this.columns.length) {
-                        return;
-                    }
-                    const item = this.columns.splice(idx, 1)[0];
-                    this.columns.splice(target, 0, item);
-                },
-
-                async submitDataset() {
-                    if (this.isSavingDataset) {
-                        return;
-                    }
-
-                    this.isSavingDataset = true;
-                    try {
-                        const result = await this.$wire.saveDataset({
-                            name: this.name.trim(),
-                            slug: this.slug.trim() || null,
-                            category: this.category,
-                            primary_display_key: this.primaryDisplayKey.trim() || null,
-                            section_title: this.sectionTitle.trim() || null,
-                            description: this.description.trim() || null,
-                            is_active: Boolean(this.isActive),
-                            columns: this.columns.map((c) => ({
-                                key: String(c.key || '').trim(),
-                                label: String(c.label || '').trim(),
-                                type: c.type || 'string',
-                            })),
-                        });
-
-                        if (result && result.ok === true && this.isEditMode) {
-                            this.slug = result.slug || this.slug;
-                            if (Array.isArray(result.columns)) {
-                                this.savedColumns = result.columns;
-                            }
-                        }
-                    } catch (err) {
-                        this.notify('danger', 'Gagal menghubungi server', err.message || 'Terjadi kesalahan saat menyimpan dataset.');
-                    } finally {
-                        this.isSavingDataset = false;
-                    }
-                },
-
-                openNewRowModal() {
-                    const emptyData = {};
-                    this.savedColumns.forEach((col) => {
-                        emptyData[col.key] = '';
-                    });
-
-                    this.rowForm = {
-                        id: null,
-                        row_label: '',
-                        lookup_key: '',
-                        sort_order: this.rows.length + 1,
-                        is_active: true,
-                        data: emptyData,
-                    };
-                    this.rowModalOpen = true;
-                },
-
-                openEditRowModal(row) {
-                    const mappedData = {};
-                    this.savedColumns.forEach((col) => {
-                        mappedData[col.key] = row.data?.[col.key] ?? '';
-                    });
-
-                    this.rowForm = {
-                        id: row.id,
-                        row_label: row.row_label || '',
-                        lookup_key: row.lookup_key || '',
-                        sort_order: Number(row.sort_order || 0),
-                        is_active: Boolean(row.is_active),
-                        data: mappedData,
-                    };
-                    this.rowModalOpen = true;
-                },
-
-                closeRowModal() {
-                    this.rowModalOpen = false;
-                },
-
-                async submitRow() {
-                    if (this.isSavingRow) {
-                        return;
-                    }
-
-                    this.isSavingRow = true;
-                    try {
-                        const result = await this.$wire.saveRow({
-                            id: this.rowForm.id,
-                            row_label: this.rowForm.row_label,
-                            lookup_key: this.rowForm.lookup_key,
-                            sort_order: Number(this.rowForm.sort_order || 0),
-                            is_active: Boolean(this.rowForm.is_active),
-                            data: this.rowForm.data,
-                        });
-
-                        if (result && result.ok === true && Array.isArray(result.rows)) {
-                            this.rows = result.rows;
-                            this.rowModalOpen = false;
-                        }
-                    } catch (err) {
-                        this.notify('danger', 'Gagal menyimpan baris', err.message || 'Terjadi kesalahan saat menghubungi server.');
-                    } finally {
-                        this.isSavingRow = false;
-                    }
-                },
-
-                async confirmDeleteRow(rowId) {
-                    if (this.isDeletingRow) {
-                        return;
-                    }
-
-                    this.isDeletingRow = true;
-                    try {
-                        const result = await this.$wire.deleteRow(Number(rowId));
-                        if (result && result.ok === true && Array.isArray(result.rows)) {
-                            this.rows = result.rows;
-                        }
-                    } catch (err) {
-                        this.notify('danger', 'Gagal menghapus baris', err.message || 'Terjadi kesalahan saat menghubungi server.');
-                    } finally {
-                        this.isDeletingRow = false;
-                        this.pendingDeleteRowId = null;
-                    }
-                },
-            };
-        }
-    </script>
-</x-filament-panels::page>
